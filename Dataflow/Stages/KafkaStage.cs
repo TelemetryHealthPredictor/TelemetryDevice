@@ -1,5 +1,4 @@
 ﻿using System.Text.Json;
-using ParameterDataLib;
 using TelemetryDeviceV1.Dataflow.Stages.Helpers;
 using TelemetryDeviceV1.Logging;
 
@@ -23,11 +22,11 @@ namespace TelemetryDeviceV1.Dataflow.Stages
             _producer.Flush();
         }
 
-        public void Transmit(List<ParameterData> parameterValues)
+        public void Transmit<T>(string topic, T message)
         {
-            string json = JsonSerializer.Serialize(parameterValues);
+            string json = JsonSerializer.Serialize(message);
 
-            _producer.SendTelemetryAsync(json);
+            _producer.SendTelemetryAsync(topic, json);
         }
     }
 }

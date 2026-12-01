@@ -1,6 +1,8 @@
 ﻿using System.Threading.Tasks.Dataflow;
+using Microsoft.Extensions.Options;
 using ParameterDataLib;
 using SharpPcap;
+using TelemetryDeviceV1.Config;
 using TelemetryDeviceV1.Dataflow.Stages;
 
 namespace TelemetryDeviceV1.Dataflow
@@ -11,14 +13,22 @@ namespace TelemetryDeviceV1.Dataflow
         private readonly IDecoderStage _decoder;
         private readonly IKafkaStage _kafka;
 
-        public PipelineBuilder(IBuilderStage builder, IDecoderStage decoder, IKafkaStage kafka)
+        private readonly string _liveTopic;
+        private readonly string _importTopic;
+
+        public PipelineBuilder(IBuilderStage builder, IDecoderStage decoder, IKafkaStage kafka, IOptions<KafkaConfig> kafkaOptions)
         {
             _builder = builder;
             _decoder = decoder;
             _kafka = kafka;
+
+            _liveTopic = kafkaOptions.Value.TopicName;
+            _importTopic = kafkaOptions.Value.ImportTopicName;
         }
 
-        public Pipeline Build()
+        /// <param name="mode">Live sends TelemetryFrames to the live topic; Import wraps them and sends to the import topic.</param>
+        /// <param name="isNormal">Only used in Import mode: marks the whole imported flight as normal or not.</param>
+        public Pipeline Build(PipelineMode mode, bool isNormal = true)
         {
             TransformBlock<RawCapture, byte[]> builderBlock = new
             (
@@ -30,7 +40,7 @@ namespace TelemetryDeviceV1.Dataflow
                 }
             );
 
-            TransformManyBlock<byte[], List<ParameterData>> decoderBlock = new
+            TransformManyBlock<byte[], TelemetryFrame> decoderBlock = new
             (
                 _decoder.Decode,
                 new ExecutionDataflowBlockOptions()
@@ -40,9 +50,22 @@ namespace TelemetryDeviceV1.Dataflow
                 }
             );
 
-            ActionBlock<List<ParameterData>> kafkaBlock = new
+            Action<TelemetryFrame> transmit = mode switch
+            {
+                PipelineMode.Live => frame => _kafka.Transmit(_liveTopic, frame),
+
+                PipelineMode.Import => frame => _kafka.Transmit(_importTopic, new ImportTelemetryFrame
+                {
+                    Frame = frame,
+                    IsNormal = isNormal
+                }),
+
+                _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown pipeline mode.")
+            };
+
+            ActionBlock<TelemetryFrame> kafkaBlock = new
             (
-                _kafka.Transmit,
+                transmit,
                 new ExecutionDataflowBlockOptions()
                 {
                     MaxDegreeOfParallelism = 1
@@ -61,7 +84,7 @@ namespace TelemetryDeviceV1.Dataflow
 
             return new Pipeline
                 (
-                    entryBlock: builderBlock, 
+                    entryBlock: builderBlock,
                     completion: kafkaBlock.Completion,
                     kafkaStage: _kafka
                 );

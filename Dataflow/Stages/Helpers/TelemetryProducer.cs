@@ -8,7 +8,6 @@ namespace TelemetryDeviceV1.Dataflow.Stages.Helpers
     public class TelemetryProducer
     {
         private readonly string bootstrapServers;
-        private readonly string topicName;
         private readonly long pollWaitTime;
         private readonly long flushWaitTime;
 
@@ -19,7 +18,6 @@ namespace TelemetryDeviceV1.Dataflow.Stages.Helpers
         public TelemetryProducer(IOptions<KafkaConfig> options, ConsoleLogger logger)
         {
             bootstrapServers = options.Value.BootstrapServers;
-            topicName = options.Value.TopicName;
             pollWaitTime = 0;
             flushWaitTime = 10;
 
@@ -37,7 +35,7 @@ namespace TelemetryDeviceV1.Dataflow.Stages.Helpers
             _logger = logger;
         }
 
-        public void SendTelemetryAsync(string jsonPayload)
+        public void SendTelemetryAsync(string topicName, string jsonPayload)
         {
             Message<string, string> message = new Message<string, string>
             {

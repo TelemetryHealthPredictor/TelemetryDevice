@@ -18,7 +18,7 @@ namespace TelemetryDeviceV1.Dataflow.Stages
             _logger = logger;
         }
         
-        public IEnumerable<List<ParameterData>> Decode(byte[] data)
+        public IEnumerable<TelemetryFrame> Decode(byte[] data)
         {
             if (data is null)
             {
@@ -56,7 +56,14 @@ namespace TelemetryDeviceV1.Dataflow.Stages
                 result.Add(paramData);
             }
 
-            return [result];
+            return
+            [
+                new TelemetryFrame
+                {
+                    FlightId = packetData.FlightId,
+                    Batch = [.. result]
+                }
+            ];
         }
     }
 }
