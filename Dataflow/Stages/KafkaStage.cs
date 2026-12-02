@@ -22,6 +22,13 @@ namespace TelemetryDeviceV1.Dataflow.Stages
             _producer.Flush();
         }
 
+        public void FlushAll()
+        {
+            _producer.FlushAll();
+        }
+
+        public long FailedDeliveries => _producer.FailedDeliveries;
+
         public void Transmit<T>(string topic, T message)
         {
             string json = JsonSerializer.Serialize(message);

@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using ParameterDataLib.Enums;
 using SharpPcap;
 using SharpPcap.LibPcap;
 using TelemetryDeviceV1.Dataflow;
@@ -9,7 +10,7 @@ namespace TelemetryDeviceV1.Services
 {
     public class ImportService
     {
-        private record ImportJob(string Path, bool IsNormal, string OriginalName);
+        private record ImportJob(string Path, FlightValidity Validity, string OriginalName);
 
         private readonly PipelineBuilder _pipelineBuilder;
         private readonly ImportFileStorage _storage;
@@ -39,7 +40,10 @@ namespace TelemetryDeviceV1.Services
                 throw new InvalidDataException($"'{request.File.FileName}' is not a readable Pcap file.");
             }
 
-            ImportJob job = new(path, request.IsNormal, request.File.FileName);
+            // The endpoint takes a bool; from here on it's a FlightValidity
+            FlightValidity validity = request.IsNormal ? FlightValidity.Valid : FlightValidity.Invalid;
+
+            ImportJob job = new(path, validity, request.File.FileName);
 
             // Unbounded channel: TryWrite only fails if the writer was completed, which never happens here
             if (!_queue.Writer.TryWrite(job))
@@ -48,7 +52,7 @@ namespace TelemetryDeviceV1.Services
                 throw new InvalidOperationException("The import queue is closed.");
             }
 
-            _logger.Log($"Import queued: '{job.OriginalName}' (isNormal = {job.IsNormal})");
+            _logger.Log($"Import queued: '{job.OriginalName}' (validity = {job.Validity})");
         }
 
         private async Task ProcessQueueAsync()
@@ -69,8 +73,9 @@ namespace TelemetryDeviceV1.Services
 
         private async Task ImportFileAsync(ImportJob job)
         {
-            Pipeline pipeline = _pipelineBuilder.Build(PipelineMode.Import, job.IsNormal);
+            Pipeline pipeline = _pipelineBuilder.Build(PipelineMode.Import, job.Validity);
             int packetCount = 0;
+            long failuresBefore = pipeline.FailedDeliveries;
 
             _logger.Log($"Import started: '{job.OriginalName}'");
 
@@ -80,10 +85,11 @@ namespace TelemetryDeviceV1.Services
                 {
                     device.Open();
 
-                    // No delay between packets: the original timestamps are inside each packet's header
-                    while (device.GetNextPacket(out PacketCapture capture) == GetPacketStatus.PacketRead)
+                    // No fixed delay between packets (the original timestamps are inside each packet's header),
+                    // but SendPacketAsync waits whenever the pipeline is full, i.e. whenever Kafka is behind
+                    while (ReadNextPacket(device) is RawCapture packet)
                     {
-                        pipeline.HandlePacket(capture.GetPacket());
+                        await pipeline.SendPacketAsync(packet);
                         packetCount++;
                     }
 
@@ -105,7 +111,20 @@ namespace TelemetryDeviceV1.Services
 
             await pipeline.Completion;
 
-            _logger.Log($"Import finished: '{job.OriginalName}', {packetCount} packets read");
+            // Completion only means every message was handed to the producer; wait until Kafka confirmed or failed each one
+            pipeline.FlushAll();
+
+            long failures = pipeline.FailedDeliveries - failuresBefore;
+
+            _logger.Log($"Import finished: '{job.OriginalName}', {packetCount} packets read, {failures} delivery failures");
+        }
+
+        // A sync helper, because PacketCapture is a ref struct and can't be kept across an await
+        private static RawCapture? ReadNextPacket(CaptureFileReaderDevice device)
+        {
+            return device.GetNextPacket(out PacketCapture capture) == GetPacketStatus.PacketRead
+                ? capture.GetPacket()
+                : null;
         }
 
         private bool IsReadablePcap(string path)
