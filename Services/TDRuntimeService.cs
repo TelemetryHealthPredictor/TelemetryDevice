@@ -38,7 +38,7 @@ namespace TelemetryDeviceV1.Services
                 }
 
                 _cts = new CancellationTokenSource();
-                _pipeline = _pipelineBuilder.Build();
+                _pipeline = _pipelineBuilder.Build(PipelineMode.Live);
                 _sniffer = new NetworkSniffer(_pipeline, _deviceService);
 
                 _logger.Log("Starting Telemetry Device - Beginning to sniff network");

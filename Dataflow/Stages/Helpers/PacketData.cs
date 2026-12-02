@@ -7,13 +7,18 @@ namespace TelemetryDeviceV1.Dataflow.Stages.Helpers
 {
     public class PacketData
     {
-        private const int correlatorBytePosition = 8;
-        private const int dataStartByte = 9;
+        // Header after the sync bytes: flight ID (8, long) | timestamp (8, ulong ms) | correlator (1)
+        private const int flightIdPosition = 0;
+        private const int timestampPosition = 8;
+        private const int correlatorBytePosition = 16;
+        private const int dataStartByte = 17;
 
 
         private byte[] _data;
 
         private ulong _timestampMS;
+
+        public long FlightId { get; private set; }
 
         public byte CorrelatorByte { get; private set; }
 
@@ -23,7 +28,9 @@ namespace TelemetryDeviceV1.Dataflow.Stages.Helpers
 
             _data = dataArr[dataStartByte..];
 
-            _timestampMS = BitConverter.ToUInt64(dataArr);
+            FlightId = BitConverter.ToInt64(dataArr, flightIdPosition);
+
+            _timestampMS = BitConverter.ToUInt64(dataArr, timestampPosition);
 
             CorrelatorByte = dataArr[correlatorBytePosition];
         }

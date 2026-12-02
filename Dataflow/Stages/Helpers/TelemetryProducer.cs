@@ -8,7 +8,6 @@ namespace TelemetryDeviceV1.Dataflow.Stages.Helpers
     public class TelemetryProducer
     {
         private readonly string bootstrapServers;
-        private readonly string topicName;
         private readonly long pollWaitTime;
         private readonly long flushWaitTime;
 
@@ -16,10 +15,16 @@ namespace TelemetryDeviceV1.Dataflow.Stages.Helpers
 
         private readonly ConsoleLogger _logger;
 
+        private static readonly TimeSpan QueueFullWait = TimeSpan.FromMilliseconds(100);
+
+        // Messages Kafka reported as not delivered (e.g. "Local: Message timed out"), since startup
+        private long _failedDeliveries;
+
+        public long FailedDeliveries => Interlocked.Read(ref _failedDeliveries);
+
         public TelemetryProducer(IOptions<KafkaConfig> options, ConsoleLogger logger)
         {
             bootstrapServers = options.Value.BootstrapServers;
-            topicName = options.Value.TopicName;
             pollWaitTime = 0;
             flushWaitTime = 10;
 
@@ -37,14 +42,28 @@ namespace TelemetryDeviceV1.Dataflow.Stages.Helpers
             _logger = logger;
         }
 
-        public void SendTelemetryAsync(string jsonPayload)
+        public void SendTelemetryAsync(string topicName, string jsonPayload)
         {
             Message<string, string> message = new Message<string, string>
             {
                 Value = jsonPayload
             };
 
-            _producer.Produce(topicName, message, DeliveryHandler);
+            while (true)
+            {
+                try
+                {
+                    _producer.Produce(topicName, message, DeliveryHandler);
+                    break;
+                }
+                catch (ProduceException<string, string> ex) when (ex.Error.Code == ErrorCode.Local_QueueFull)
+                {
+                    // The local send queue is full: wait for Kafka to take some messages, then retry.
+                    // This is what makes the caller (and, for imports, the whole pipeline) wait on Kafka.
+                    _producer.Poll(QueueFullWait);
+                }
+            }
+
             _producer.Poll(new TimeSpan(pollWaitTime));
         }
 
@@ -52,6 +71,7 @@ namespace TelemetryDeviceV1.Dataflow.Stages.Helpers
         {
             if (report.Error.IsError)
             {
+                Interlocked.Increment(ref _failedDeliveries);
                 _logger.Log(report.Error.Reason);
             }
         }
@@ -59,6 +79,16 @@ namespace TelemetryDeviceV1.Dataflow.Stages.Helpers
         public void Flush()
         {
             _producer.Flush(TimeSpan.FromSeconds(flushWaitTime));
+        }
+
+        /// <summary>
+        /// Waits until every queued message is either delivered or has failed (message.timeout.ms bounds this).
+        /// </summary>
+        public void FlushAll()
+        {
+            while (_producer.Flush(TimeSpan.FromSeconds(flushWaitTime)) > 0)
+            {
+            }
         }
     }
 }

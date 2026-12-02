@@ -38,6 +38,9 @@ namespace TelemetryDeviceV1.Setup
 
             builder.Services.AddSingleton<TDRuntimeService>();
 
+            builder.Services.AddSingleton<ImportFileStorage>();
+            builder.Services.AddSingleton<ImportService>();
+
             return builder;
         }
     }

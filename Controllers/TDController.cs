@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using TelemetryDeviceV1.Dtos;
 using TelemetryDeviceV1.Services;
 
 namespace TelemetryDeviceV1.Controllers
@@ -7,11 +8,41 @@ namespace TelemetryDeviceV1.Controllers
     [Route("[controller]")]
     public class TDController : ControllerBase
     {
-        private readonly TDRuntimeService _runtime;
+        private const long MaxImportBytes = 200_000_000;
 
-        public TDController(TDRuntimeService runtime)
+        private readonly TDRuntimeService _runtime;
+        private readonly ImportService _importService;
+
+        public TDController(TDRuntimeService runtime, ImportService importService)
         {
             _runtime = runtime;
+            _importService = importService;
+        }
+
+        [HttpPost("import")]
+        [Consumes("multipart/form-data")]
+        [RequestSizeLimit(MaxImportBytes)]
+        [RequestFormLimits(MultipartBodyLengthLimit = MaxImportBytes)]
+        public async Task<IActionResult> Import([FromForm] ImportRequest request, CancellationToken ct)
+        {
+            if (request.File is null || request.File.Length == 0)
+            {
+                return BadRequest("A non-empty Pcap file is required.");
+            }
+
+            try
+            {
+                await _importService.EnqueueAsync(request, ct);
+                return Accepted();
+            }
+            catch (InvalidDataException ex)
+            {
+                return BadRequest(ex.Message);
+            }
+            catch (Exception ex)
+            {
+                return Problem(detail: ex.Message, statusCode: StatusCodes.Status500InternalServerError);
+            }
         }
 
         [HttpPost("start")]

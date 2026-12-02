@@ -23,11 +23,32 @@ namespace TelemetryDeviceV1.Dataflow
             _entryBlock.Post(packet);
         }
 
+        /// <summary>
+        /// For imports: waits while the (bounded) entry block is full, so the caller reads no faster than Kafka sends.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">The pipeline completed or faulted and won't take more packets.</exception>
+        public async Task SendPacketAsync(RawCapture packet)
+        {
+            if (!await _entryBlock.SendAsync(packet))
+            {
+                throw new InvalidOperationException("The pipeline stopped accepting packets.");
+            }
+        }
+
         public void Complete()
         {
             _entryBlock.Complete();
             _kafkaStage.FlushProducer();
         }
+
+        /// <summary>Waits until every message this producer queued is delivered or has failed.</summary>
+        public void FlushAll()
+        {
+            _kafkaStage.FlushAll();
+        }
+
+        /// <summary>Messages Kafka reported as not delivered since startup (shared producer).</summary>
+        public long FailedDeliveries => _kafkaStage.FailedDeliveries;
 
         public void Fault(Exception ex)
         {
