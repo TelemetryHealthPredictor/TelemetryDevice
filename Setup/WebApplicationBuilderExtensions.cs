@@ -37,6 +37,7 @@ namespace TelemetryDeviceV1.Setup
             builder.Services.AddSingleton<PipelineBuilder>();
 
             builder.Services.AddSingleton<TDRuntimeService>();
+            builder.Services.AddHostedService<CaptureHostedService>();
 
             builder.Services.AddSingleton<ImportFileStorage>();
             builder.Services.AddSingleton<ImportService>();
