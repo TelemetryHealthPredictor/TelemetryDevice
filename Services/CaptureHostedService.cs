@@ -2,9 +2,9 @@ namespace TelemetryDeviceV1.Services
 {
     public sealed class CaptureHostedService : IHostedService
     {
-        private readonly TDRuntimeService _runtime;
+        private readonly ITDRuntimeService _runtime;
 
-        public CaptureHostedService(TDRuntimeService runtime)
+        public CaptureHostedService(ITDRuntimeService runtime)
         {
             _runtime = runtime;
         }

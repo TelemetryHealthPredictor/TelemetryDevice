@@ -4,7 +4,7 @@ using TelemetryDeviceV1.Setup;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
-builder.RegisterServices();
+builder.AddAppServices();
 
 WebApplication app = builder.Build();
 

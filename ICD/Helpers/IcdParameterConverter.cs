@@ -4,7 +4,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using global::TelemetryDeviceV1.ICD.Enums;
 using ParameterDataLib.Enums;
-using TelemetryDeviceV1.Logging;
 
 namespace TelemetryDeviceV1.ICD.Helpers
 {

@@ -1,32 +1,31 @@
 ﻿using Confluent.Kafka;
 using Microsoft.Extensions.Options;
 using TelemetryDeviceV1.Config;
-using TelemetryDeviceV1.Logging;
 
 namespace TelemetryDeviceV1.Dataflow.Stages.Helpers
 {
-    public class TelemetryProducer
+    public class TelemetryProducer : ITelemetryProducer
     {
+        private const long PollWaitTime = 0;
+        private const long FlushWaitTime = 10;
+
         private readonly string bootstrapServers;
-        private readonly long pollWaitTime;
-        private readonly long flushWaitTime;
+        private readonly string _importTopic;
 
         private readonly IProducer<string, string> _producer;
 
-        private readonly ConsoleLogger _logger;
+        private readonly ILogger<TelemetryProducer> _logger;
 
-        private static readonly TimeSpan QueueFullWait = TimeSpan.FromMilliseconds(100);
+        private static readonly TimeSpan _queueFullWait = TimeSpan.FromMilliseconds(100);
 
-        // Messages Kafka reported as not delivered (e.g. "Local: Message timed out"), since startup
-        private long _failedDeliveries;
+        private long _failedImportDeliveries;
 
-        public long FailedDeliveries => Interlocked.Read(ref _failedDeliveries);
+        public long FailedImportDeliveries => Interlocked.Read(ref _failedImportDeliveries);
 
-        public TelemetryProducer(IOptions<KafkaConfig> options, ConsoleLogger logger)
+        public TelemetryProducer(IOptions<KafkaConfig> options, ILogger<TelemetryProducer> logger)
         {
             bootstrapServers = options.Value.BootstrapServers;
-            pollWaitTime = 0;
-            flushWaitTime = 10;
+            _importTopic = options.Value.ImportTopicName;
 
             ProducerConfig config = new ProducerConfig
             {
@@ -58,35 +57,38 @@ namespace TelemetryDeviceV1.Dataflow.Stages.Helpers
                 }
                 catch (ProduceException<string, string> ex) when (ex.Error.Code == ErrorCode.Local_QueueFull)
                 {
-                    // The local send queue is full: wait for Kafka to take some messages, then retry.
-                    // This is what makes the caller (and, for imports, the whole pipeline) wait on Kafka.
-                    _producer.Poll(QueueFullWait);
+                    _producer.Poll(_queueFullWait);
                 }
             }
 
-            _producer.Poll(new TimeSpan(pollWaitTime));
+            _producer.Poll(new TimeSpan(PollWaitTime));
+        }
+
+        public void CountFailedDelivery(string topicName)
+        {
+            if (topicName == _importTopic)
+            {
+                Interlocked.Increment(ref _failedImportDeliveries);
+            }
         }
 
         private void DeliveryHandler(DeliveryReport<string, string> report)
         {
             if (report.Error.IsError)
             {
-                Interlocked.Increment(ref _failedDeliveries);
-                _logger.Log(report.Error.Reason);
+                CountFailedDelivery(report.Topic);
+                _logger.LogError("Delivery to {Topic} failed: {Reason}", report.Topic, report.Error.Reason);
             }
         }
 
         public void Flush()
         {
-            _producer.Flush(TimeSpan.FromSeconds(flushWaitTime));
+            _producer.Flush(TimeSpan.FromSeconds(FlushWaitTime));
         }
 
-        /// <summary>
-        /// Waits until every queued message is either delivered or has failed (message.timeout.ms bounds this).
-        /// </summary>
         public void FlushAll()
         {
-            while (_producer.Flush(TimeSpan.FromSeconds(flushWaitTime)) > 0)
+            while (_producer.Flush(TimeSpan.FromSeconds(FlushWaitTime)) > 0)
             {
             }
         }

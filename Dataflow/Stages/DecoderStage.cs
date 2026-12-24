@@ -1,30 +1,37 @@
 ﻿using ParameterDataLib;
 using TelemetryDeviceV1.Dataflow.Stages.Helpers;
 using TelemetryDeviceV1.ICD;
-using TelemetryDeviceV1.Logging;
 
 namespace TelemetryDeviceV1.Dataflow.Stages
 {
     public class DecoderStage : IDecoderStage
     {
-        private readonly IcdDeserializer _deserializer;
+        private readonly IIcdDeserializer _deserializer;
 
-        private readonly CountingLogger _logger;
+        private readonly ILogger<DecoderStage> _logger;
 
-        public DecoderStage(IcdDeserializer deserializer, CountingLogger logger)
+        public DecoderStage(IIcdDeserializer deserializer, ILogger<DecoderStage> logger)
         {
             _deserializer = deserializer;
 
             _logger = logger;
         }
-        
+
         public IEnumerable<TelemetryFrame> Decode(byte[] data)
         {
-            if (data is null)
+            try
             {
+                return [DecodeFrame(data)];
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Packet skipped: it could not be decoded");
                 return [];
             }
+        }
 
+        private TelemetryFrame DecodeFrame(byte[] data)
+        {
             PacketData packetData = new(data);
 
             List<ParameterData> result = [];
@@ -45,9 +52,7 @@ namespace TelemetryDeviceV1.Dataflow.Stages
                         || paramData.Name == "LONP"
                     )
                     {
-                        _logger.Log("Parameter not in ICD range");
-                        _logger.Log(paramData.Name);
-                        Console.WriteLine($"Value = {paramData.Value}");
+                        _logger.LogWarning("Parameter {Name} is outside its ICD range: {Value}", paramData.Name, paramData.Value);
                     }
 
                     continue;
@@ -56,14 +61,11 @@ namespace TelemetryDeviceV1.Dataflow.Stages
                 result.Add(paramData);
             }
 
-            return
-            [
-                new TelemetryFrame
-                {
-                    FlightId = packetData.FlightId,
-                    Batch = [.. result]
-                }
-            ];
+            return new TelemetryFrame
+            {
+                FlightId = packetData.FlightId,
+                Batch = [.. result]
+            };
         }
     }
 }

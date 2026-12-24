@@ -7,7 +7,6 @@ namespace TelemetryDeviceV1.Dataflow.Stages.Helpers
 {
     public class PacketData
     {
-        // Header after the sync bytes: flight ID (8, long) | timestamp (8, ulong ms) | correlator (1)
         private const int flightIdPosition = 0;
         private const int timestampPosition = 8;
         private const int correlatorBytePosition = 16;

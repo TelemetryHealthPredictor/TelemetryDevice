@@ -1,17 +1,17 @@
 ﻿using TelemetryDeviceV1.Dataflow;
-using TelemetryDeviceV1.Logging;
 using TelemetryDeviceV1.Sniffing;
 using TelemetryDeviceV1.Sniffing.Helpers;
 
 namespace TelemetryDeviceV1.Services
 {
-    public class TDRuntimeService
+    public class TDRuntimeService : ITDRuntimeService
     {
-        private readonly PipelineBuilder _pipelineBuilder;
-        private readonly CaptureDeviceService _deviceService;
+        private readonly IPipelineBuilder _pipelineBuilder;
+        private readonly ICaptureDeviceService _deviceService;
         private readonly SemaphoreSlim _sem = new SemaphoreSlim(1, 1);
 
-        private readonly ILoggerTD _logger;
+        private readonly ILogger<TDRuntimeService> _logger;
+        private readonly ILogger<NetworkSniffer> _snifferLogger;
 
         private CancellationTokenSource? _cts;
         private Pipeline? _pipeline;
@@ -19,11 +19,16 @@ namespace TelemetryDeviceV1.Services
 
         public bool IsRunning => _cts is not null;
 
-        public TDRuntimeService(PipelineBuilder pipelineBuilder, CaptureDeviceService deviceService, ConsoleLogger logger)
+        public TDRuntimeService(
+            IPipelineBuilder pipelineBuilder,
+            ICaptureDeviceService deviceService,
+            ILogger<TDRuntimeService> logger,
+            ILogger<NetworkSniffer> snifferLogger)
         {
             _pipelineBuilder = pipelineBuilder;
             _deviceService = deviceService;
             _logger = logger;
+            _snifferLogger = snifferLogger;
         }
 
         public async Task StartAsync()
@@ -39,9 +44,9 @@ namespace TelemetryDeviceV1.Services
 
                 _cts = new CancellationTokenSource();
                 _pipeline = _pipelineBuilder.Build(PipelineMode.Live);
-                _sniffer = new NetworkSniffer(_pipeline, _deviceService);
+                _sniffer = new NetworkSniffer(_pipeline, _deviceService, _snifferLogger);
 
-                _logger.Log("Starting Telemetry Device - Beginning to sniff network");
+                _logger.LogInformation("Starting Telemetry Device - Beginning to sniff network");
 
                 _sniffer.BeginCapture(_cts.Token);
             }

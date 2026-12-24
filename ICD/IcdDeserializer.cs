@@ -4,7 +4,7 @@ using TelemetryDeviceV1.Deserialization;
 
 namespace TelemetryDeviceV1.ICD
 {
-    public class IcdDeserializer
+    public class IcdDeserializer : IIcdDeserializer
     {
         public required Dictionary<byte, List<IcdParameter>> CorrelatorGroups { get; init; }
 

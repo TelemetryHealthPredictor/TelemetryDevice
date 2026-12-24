@@ -10,10 +10,10 @@ namespace TelemetryDeviceV1.Controllers
     {
         private const long MaxImportBytes = 200_000_000;
 
-        private readonly TDRuntimeService _runtime;
-        private readonly ImportService _importService;
+        private readonly ITDRuntimeService _runtime;
+        private readonly IImportService _importService;
 
-        public TDController(TDRuntimeService runtime, ImportService importService)
+        public TDController(ITDRuntimeService runtime, IImportService importService)
         {
             _runtime = runtime;
             _importService = importService;
