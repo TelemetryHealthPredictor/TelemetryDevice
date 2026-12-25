@@ -6,6 +6,5 @@ namespace TelemetryDeviceV1.Dataflow.Abstractions
     {
         void HandlePacket(RawCapture packet);
         void Complete();
-        void Fault(Exception ex);
     }
 }

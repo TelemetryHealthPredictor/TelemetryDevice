@@ -5,7 +5,7 @@ using TelemetryDeviceV1.Config;
 
 namespace TelemetryDeviceV1.Sniffing.Helpers
 {
-    public class CaptureDeviceService
+    public class CaptureDeviceService : ICaptureDeviceService
     {
         private readonly string _captureDeviceDescription;
         private readonly string _sourceIP;
@@ -17,14 +17,7 @@ namespace TelemetryDeviceV1.Sniffing.Helpers
         {
             get
             {
-                LibPcapLiveDeviceList devices = LibPcapLiveDeviceList.Instance;
-
-                if (devices.Count == 0)
-                {
-                    throw new Exception("No capture-capable network devices found.");
-                }
-
-                return GetDeviceByDescription(devices);
+                return GetDeviceByDescription();
             }
         }
 
@@ -37,16 +30,19 @@ namespace TelemetryDeviceV1.Sniffing.Helpers
             DeviceFilter = $"src host {_sourceIP} and dst port {_destPort}";
         }
 
-        private LibPcapLiveDevice GetDeviceByDescription(LibPcapLiveDeviceList devices)
+        private LibPcapLiveDevice GetDeviceByDescription()
         {
-            LibPcapLiveDevice? device = null;
+            LibPcapLiveDeviceList devices = LibPcapLiveDeviceList.Instance;
 
-            foreach (LibPcapLiveDevice d in devices)
+            if (devices.Count == 0)
             {
-                if (d.Description == _captureDeviceDescription)
-                {
-                    device = d;
+                throw new Exception("No capture-capable network devices found.");
+            }
 
+            foreach (LibPcapLiveDevice device in devices)
+            {
+                if (device.Description == _captureDeviceDescription)
+                {
                     return device;
                 }
             }

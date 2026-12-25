@@ -8,12 +8,14 @@ namespace TelemetryDeviceV1.Sniffing
     public class NetworkSniffer : INetworkSniffer
     {
         private readonly IPacketHandler _packetHandler;
-        private readonly CaptureDeviceService _deviceService;
+        private readonly ICaptureDeviceService _deviceService;
+        private readonly ILogger<NetworkSniffer> _logger;
 
-        public NetworkSniffer(IPacketHandler packetHandler, CaptureDeviceService deviceService)
+        public NetworkSniffer(IPacketHandler packetHandler, ICaptureDeviceService deviceService, ILogger<NetworkSniffer> logger)
         {
             _packetHandler = packetHandler;
             _deviceService = deviceService;
+            _logger = logger;
         }
 
         public void BeginCapture(CancellationToken token)
@@ -44,7 +46,7 @@ namespace TelemetryDeviceV1.Sniffing
             }
             catch (Exception ex)
             {
-                _packetHandler.Fault(ex);
+                _logger.LogWarning(ex, "Captured packet skipped");
             }
         }
     }

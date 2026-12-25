@@ -1,17 +1,15 @@
 ﻿using System.Text.Json;
-using ParameterDataLib;
 using TelemetryDeviceV1.Dataflow.Stages.Helpers;
-using TelemetryDeviceV1.Logging;
 
 namespace TelemetryDeviceV1.Dataflow.Stages
 {
     public class KafkaStage : IKafkaStage
     {
-        private readonly TelemetryProducer _producer;
+        private readonly ITelemetryProducer _producer;
 
-        private readonly ILoggerTD _logger;
+        private readonly ILogger<KafkaStage> _logger;
 
-        public KafkaStage(TelemetryProducer producer, DelayedLogger logger)
+        public KafkaStage(ITelemetryProducer producer, ILogger<KafkaStage> logger)
         {
             _producer = producer;
 
@@ -23,11 +21,26 @@ namespace TelemetryDeviceV1.Dataflow.Stages
             _producer.Flush();
         }
 
-        public void Transmit(List<ParameterData> parameterValues)
+        public void FlushAll()
         {
-            string json = JsonSerializer.Serialize(parameterValues);
+            _producer.FlushAll();
+        }
 
-            _producer.SendTelemetryAsync(json);
+        public long FailedImportDeliveries => _producer.FailedImportDeliveries;
+
+        public void Transmit<T>(string topic, T message)
+        {
+            try
+            {
+                string json = JsonSerializer.Serialize(message);
+
+                _producer.SendTelemetryAsync(topic, json);
+            }
+            catch (Exception ex)
+            {
+                _producer.CountFailedDelivery(topic);
+                _logger.LogError(ex, "Frame skipped: it could not be sent to {Topic}", topic);
+            }
         }
     }
 }

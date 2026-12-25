@@ -23,11 +23,23 @@ namespace TelemetryDeviceV1.Dataflow
             _entryBlock.Post(packet);
         }
 
+        public async Task SendPacketAsync(RawCapture packet)
+        {
+            await _entryBlock.SendAsync(packet);
+        }
+
         public void Complete()
         {
             _entryBlock.Complete();
             _kafkaStage.FlushProducer();
         }
+
+        public void FlushAll()
+        {
+            _kafkaStage.FlushAll();
+        }
+
+        public long FailedImportDeliveries => _kafkaStage.FailedImportDeliveries;
 
         public void Fault(Exception ex)
         {
